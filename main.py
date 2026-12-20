@@ -118,7 +118,11 @@ elif EXPOSED and TRUSTED_PROXIES > 0:
     print("[SECURITY] WARNING: listening on the network behind a proxy without TRUSTED_PROXY_IPS. "
           "Anyone reaching the port directly can spoof their IP.")
 
-AUTH = Auth(app, strict=EXPOSED)
+try:
+    AUTH = Auth(app, strict=EXPOSED)
+except RuntimeError as e:
+    print(f"[CONFIG ERROR] {e}", file=sys.stderr)
+    sys.exit(1)
 
 
 @app.after_request

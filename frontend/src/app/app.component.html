@@ -1,2 +1,9 @@
-<app-projects></app-projects>
+@switch (auth.status()) {
+    @case ('logged-in') {
+        <app-projects></app-projects>
+    }
+    @case ('logged-out') {
+        <app-login></app-login>
+    }
+}
 <app-toast aria-live="polite" aria-atomic="true"></app-toast>

@@ -4,9 +4,41 @@ This project implements a system to detect modifications to pixel art and instan
 # How to use
 1. Fill the `data/arts_template.json` file with the desired configuration, including the Discord webhook URL and the arts to track.
 2. Change the `data/arts_template.json` file to `data/arts.json` to start tracking the specified arts.
-3. Create a environment with `python -m venv venv` and activate it (`.\venv\Scripts\activate` on Windows or `source venv/bin/activate` on MacOS/Linux).
-4. Install the required packages using `pip install -r requirements.txt`.
-5. Run the `main.py` script to start the art tracking process.
+3. Install [uv](https://docs.astral.sh/uv/) and run `uv sync` to create the environment and install the dependencies.
+4. Copy `.env.example` to `.env` and fill it in (the server refuses to start without login credentials).
+5. Run `uv run main.py` to start the art tracking process.
+
+## Running in production (Caddy in another LXC)
+
+The app listens on `HOST`:`PORT` with `waitress` and Caddy in front of it provides HTTPS. In `.env`:
+
+```env
+HOST=0.0.0.0
+TRUSTED_PROXIES=1
+TRUSTED_PROXY_IPS=<IP of the Caddy LXC>
+SESSION_COOKIE_SECURE=true
+```
+
+With `HOST=0.0.0.0` the app refuses to start with a weak setup: `SECRET_KEY` shorter than 32 characters, a plain text `APP_PASSWORD` shorter than 12 characters or `SESSION_COOKIE_SECURE=false`. Connections from any IP other than `TRUSTED_PROXY_IPS` get a 403.
+
+Caddyfile on the Caddy LXC:
+
+```caddyfile
+alerter.example.com {
+    encode zstd gzip
+    request_body {
+        max_size 11MB
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+    reverse_proxy <IP of the app LXC>:5000
+}
+```
+
+- `.env` and `data/arts.json` hold secrets (password, Discord webhook): `chmod 600` them and run the app as an unprivileged user.
+- After 5 failed logins an IP is blocked for 15 minutes. Changing `APP_USERNAME`/`APP_PASSWORD` or `SECRET_KEY` logs out every session.
 
 ## How to fill the template
 

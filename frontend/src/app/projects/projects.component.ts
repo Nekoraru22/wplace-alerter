@@ -9,6 +9,7 @@ import { ColorSetting, Project } from '../interfaces/arts.interface';
 
 import { ToastServiceService } from '../services/toast.service.service';
 import { ServerServiceService } from '../services/server.service.service';
+import { AuthService } from '../services/auth.service';
 
 import * as Prism from 'prismjs';
 import 'prismjs/components/prism-javascript';
@@ -24,6 +25,7 @@ import 'prismjs/components/prism-javascript';
 export class ProjectsComponent {
   constructor(
     public serverService: ServerServiceService,
+    public auth: AuthService,
     private modalService: NgbModal,
     private clipboard: Clipboard,
   ) { }
@@ -63,6 +65,7 @@ export class ProjectsComponent {
   imageTimestamp: number = Date.now();
   reversedOrder: boolean = true;
   limitLogAndComand: number = 10000;
+  private refreshInterval?: ReturnType<typeof setInterval>;
 
   ngOnInit(): void {
     this.serverService.getAutomationSettings().subscribe((data) => {
@@ -73,14 +76,20 @@ export class ProjectsComponent {
 
     // Refresh projects list every 5 seconds
     this.listProjects();
-    setInterval(() => {
+    this.refreshInterval = setInterval(() => {
       this.listProjects();
     }, 5000);
   }
 
   ngOnDestroy(): void {
+    clearInterval(this.refreshInterval);
+    this.modalService.dismissAll();
 		this.toastService.clear();
 	}
+
+  logout(): void {
+    this.auth.logout();
+  }
 
   get displayedProjects(): Project[] {
     return this.reversedOrder ? [...this.artsData].reverse() : this.artsData;

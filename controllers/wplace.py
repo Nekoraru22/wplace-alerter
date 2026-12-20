@@ -12,7 +12,7 @@ import requests
 from colorama import Fore, init
 from deprecated import deprecated
 from PIL import Image
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from controllers.colors import get_color_id, get_nearest_color
 
@@ -21,9 +21,12 @@ init(autoreset=True)
 
 Pixel = Dict[str, Dict[str, int]]
 
+TILE_SIZE = 1000
+API_IMAGE_PATTERN = r'^https://backend\.wplace\.live/(?:files/s0/tiles|tile)/(\d+)/(\d+)\.png$'
+
 class Position(BaseModel):
-    x: int = Field(..., ge=0)
-    y: int = Field(..., ge=0)
+    x: int = Field(..., ge=0, le=TILE_SIZE)
+    y: int = Field(..., ge=0, le=TILE_SIZE)
 
 class WPlaceArtInterface(BaseModel):
     name: str = Field(..., min_length=1, max_length=200, pattern=r'^[a-zA-Z0-9_\- ]+$')
@@ -31,9 +34,15 @@ class WPlaceArtInterface(BaseModel):
     check_transparent_pixels: bool
     last_checked: str = ""
     griefed: bool = False
-    api_image: str = Field(..., pattern=r'^https://backend\.wplace\.live/files/s0/tiles/\d+/\d+\.png$') # ^https://backend\.wplace\.live/tile/\d+/\d+\.png$
+    api_image: str = Field(..., pattern=API_IMAGE_PATTERN)
     start_coords: Position
     end_coords: Position
+
+    @model_validator(mode='after')
+    def check_area(self):
+        if self.end_coords.x <= self.start_coords.x or self.end_coords.y <= self.start_coords.y:
+            raise ValueError("end_coords must be greater than start_coords")
+        return self
 
 
 class WPlace:
@@ -58,7 +67,7 @@ class WPlace:
         Returns:
             List of tile information
         """
-        match = re.search(r'https://backend\.wplace\.live/files/s0/tiles/(\d+)/(\d+)\.png', api_image) # https://backend\.wplace\.live/tile/(\d+)/(\d+)\.png
+        match = re.match(API_IMAGE_PATTERN, api_image)
         if match:
             tile_x = int(match.group(1))
             tile_y = int(match.group(2))

@@ -1,0 +1,31 @@
+<div class="login-page d-flex align-items-center justify-content-center">
+    <form class="login-card" (ngSubmit)="submit()" autocomplete="on">
+        <div class="text-center mb-4">
+            <img src="assets/logo.gif" alt="" class="logo mb-3">
+            <h1 class="h4 m-0">Wplace Alerter</h1>
+        </div>
+
+        <div class="mb-3">
+            <label for="username" class="form-label">Username</label>
+            <input id="username" name="username" type="text" class="form-control"
+                autocomplete="username" required autofocus [(ngModel)]="username">
+        </div>
+
+        <div class="mb-3">
+            <label for="password" class="form-label">Password</label>
+            <input id="password" name="password" type="password" class="form-control"
+                autocomplete="current-password" required [(ngModel)]="password">
+        </div>
+
+        @if (errorMessage) {
+            <div class="alert alert-danger py-2 small" role="alert">{{ errorMessage }}</div>
+        }
+
+        <button type="submit" class="btn btn-primary w-100" [disabled]="loading || !username || !password">
+            @if (loading) {
+                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            }
+            Log in
+        </button>
+    </form>
+</div>

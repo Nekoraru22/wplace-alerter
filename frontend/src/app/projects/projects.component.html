@@ -5,9 +5,14 @@
         <div class="section d-flex flex-column projects-box">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h2 class="m-0">Project List</h2>
-                <button class="btn btn-outline-primary px-2" (click)="toggleProjectOrder()" title="Toggle sort order">
-                    <span>Toggle Sort Order</span>
-                </button>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-primary px-2" (click)="toggleProjectOrder()" title="Toggle sort order">
+                        <span>Toggle Sort Order</span>
+                    </button>
+                    <button class="btn btn-outline-secondary px-2" (click)="logout()" [title]="'Log out ' + auth.username()">
+                        <span>Log out</span>
+                    </button>
+                </div>
             </div>
 
             <div class="flex-grow-1 overflow-auto pb-3 pt-3 mt-3 rounded">

@@ -1,5 +1,6 @@
 import os
 import re
+import ipaddress
 import sys
 import json
 import time
@@ -82,20 +83,54 @@ PROJECT_IMAGES = {"original.png", "new.png"}
 app = Flask(__name__,  static_folder='data/frontend_build/browser', static_url_path='')
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB uploads max
 
-class OnlyFromProxies:
+class ClientFilter:
     """
-    WSGI middleware that refuses any connection not coming from the reverse proxy,
-    so nobody can skip it (or spoof X-Forwarded-For) by hitting the port directly.
+    WSGI middleware that decides who can talk to the app, looking at the real TCP peer:
+      - Reverse proxies (TRUSTED_PROXY_IPS): their X-Forwarded-* headers are trusted.
+      - Local networks (LAN_NETWORKS): allowed directly, their X-Forwarded-* headers are
+        dropped so they cannot spoof their IP.
+      - Anyone else: 403, so nobody can skip the proxy by hitting the port directly.
     """
-    def __init__(self, wsgi_app, allowed_ips: set):
+    def __init__(self, wsgi_app, proxied_app, proxy_ips: set, lan_networks: list):
         self.wsgi_app = wsgi_app
-        self.allowed_ips = allowed_ips
+        self.proxied_app = proxied_app
+        self.proxy_ips = proxy_ips
+        self.lan_networks = lan_networks
+
+    def _in_lan(self, addr: str) -> bool:
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            return False
+        if ip.version == 6 and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return any(ip in network for network in self.lan_networks)
 
     def __call__(self, environ, start_response):
-        if environ.get("REMOTE_ADDR") not in self.allowed_ips:
-            start_response("403 Forbidden", [("Content-Type", "text/plain")])
-            return [b"Forbidden"]
-        return self.wsgi_app(environ, start_response)
+        peer = environ.get("REMOTE_ADDR", "")
+        if peer in self.proxy_ips:
+            return self.proxied_app(environ, start_response)
+        if self._in_lan(peer):
+            for key in [k for k in environ if k.startswith("HTTP_X_FORWARDED_")]:
+                del environ[key]
+            return self.wsgi_app(environ, start_response)
+        print(f"[SECURITY] Rejected connection from {peer} (not in TRUSTED_PROXY_IPS or LAN_NETWORKS)")
+        start_response("403 Forbidden", [("Content-Type", "text/plain")])
+        return [b"Forbidden"]
+
+
+def parse_networks(value: str) -> list:
+    networks = []
+    for item in value.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            print(f"[CONFIG ERROR] Invalid network in LAN_NETWORKS: {item}", file=sys.stderr)
+            sys.exit(1)
+    return networks
 
 
 # HOST is where the app is reachable from (it decides the strict security checks).
@@ -109,14 +144,21 @@ EXPOSED = HOST not in ("127.0.0.1", "localhost", "::1")
 # Trust X-Forwarded-* only from the given number of reverse proxies in front of the app
 TRUSTED_PROXIES = int(os.getenv("TRUSTED_PROXIES", "0"))
 TRUSTED_PROXY_IPS = {ip.strip() for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",") if ip.strip()}
+LAN_NETWORKS = parse_networks(os.getenv("LAN_NETWORKS", ""))
+
+direct_app = app.wsgi_app
+proxied_app = direct_app
 if TRUSTED_PROXIES > 0:
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=TRUSTED_PROXIES, x_proto=TRUSTED_PROXIES, x_host=TRUSTED_PROXIES)
-if TRUSTED_PROXY_IPS:
+    proxied_app = ProxyFix(direct_app, x_for=TRUSTED_PROXIES, x_proto=TRUSTED_PROXIES, x_host=TRUSTED_PROXIES)
+
+if TRUSTED_PROXY_IPS or LAN_NETWORKS:
     # Outermost layer: checks the real TCP peer before ProxyFix rewrites it
-    app.wsgi_app = OnlyFromProxies(app.wsgi_app, TRUSTED_PROXY_IPS)
-elif EXPOSED and TRUSTED_PROXIES > 0:
-    print("[SECURITY] WARNING: listening on the network behind a proxy without TRUSTED_PROXY_IPS. "
-          "Anyone reaching the port directly can spoof their IP.")
+    app.wsgi_app = ClientFilter(direct_app, proxied_app, TRUSTED_PROXY_IPS, LAN_NETWORKS)
+else:
+    app.wsgi_app = proxied_app
+    if EXPOSED and TRUSTED_PROXIES > 0:
+        print("[SECURITY] WARNING: listening on the network behind a proxy without TRUSTED_PROXY_IPS. "
+              "Anyone reaching the port directly can spoof their IP.")
 
 try:
     AUTH = Auth(app, strict=EXPOSED)

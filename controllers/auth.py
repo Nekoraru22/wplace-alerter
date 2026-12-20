@@ -18,6 +18,7 @@ import time
 from datetime import timedelta
 
 from flask import Flask, jsonify, request, session
+from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
 
 
@@ -34,11 +35,25 @@ MIN_EXPOSED_PASSWORD_LENGTH = 8
 _HASH_PREFIXES = ("scrypt:", "pbkdf2:")
 
 
-def _env_bool(name: str, default: bool) -> bool:
-    value = os.getenv(name)
-    if value is None or value.strip() == "":
-        return default
-    return value.strip().lower() in ("1", "true", "yes", "on")
+def _cookie_secure_mode(strict: bool) -> str:
+    """
+    SESSION_COOKIE_SECURE as "true", "false" or "auto" (Secure only on HTTPS requests).
+    """
+    value = os.getenv("SESSION_COOKIE_SECURE", "").strip().lower()
+    if value == "auto":
+        return "auto"
+    if value == "":
+        return "true" if strict else "false"
+    return "true" if value in ("1", "true", "yes", "on") else "false"
+
+
+class AutoSecureSessionInterface(SecureCookieSessionInterface):
+    """
+    Marks the session cookie Secure only when the request came over HTTPS, so the
+    same app works through an HTTPS proxy and directly over http on the LAN.
+    """
+    def get_cookie_secure(self, app: Flask) -> bool:
+        return request.is_secure
 
 
 class LoginRateLimiter:
@@ -101,8 +116,8 @@ class Auth:
                 problems.append("SECRET_KEY must have at least 32 random characters")
             if not self.password.startswith(_HASH_PREFIXES) and len(self.password) < MIN_EXPOSED_PASSWORD_LENGTH:
                 problems.append(f"APP_PASSWORD must have at least {MIN_EXPOSED_PASSWORD_LENGTH} characters")
-            if not _env_bool("SESSION_COOKIE_SECURE", True):
-                problems.append("SESSION_COOKIE_SECURE must be true")
+            if _cookie_secure_mode(strict) == "false":
+                problems.append("SESSION_COOKIE_SECURE must be true or auto")
             if problems:
                 raise RuntimeError(
                     "The server listens on the network (HOST is not 127.0.0.1) but the settings are weak: "
@@ -121,9 +136,11 @@ class Auth:
             SESSION_COOKIE_NAME="wplace_session",
             SESSION_COOKIE_HTTPONLY=True,
             SESSION_COOKIE_SAMESITE="Strict",  # Blocks cross-site requests (CSRF)
-            SESSION_COOKIE_SECURE=_env_bool("SESSION_COOKIE_SECURE", strict),
+            SESSION_COOKIE_SECURE=_cookie_secure_mode(strict) == "true",
             PERMANENT_SESSION_LIFETIME=timedelta(hours=int(os.getenv("SESSION_LIFETIME_HOURS", "12"))),
         )
+        if _cookie_secure_mode(strict) == "auto":
+            app.session_interface = AutoSecureSessionInterface()
 
         # Changing the credentials invalidates every existing session
         self._fingerprint = hmac.new(

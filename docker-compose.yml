@@ -2,7 +2,11 @@
 # The .env values also drive this file: HOST and PORT decide where the port is published.
 services:
   wplace-alerter:
-    build: .
+    build:
+      context: .
+      # Build with the host network so downloads use the host's DNS. The default build
+      # network has no IPv6 and fails on hosts whose only DNS servers are IPv6
+      network: host
     image: wplace-alerter
     container_name: wplace-alerter
     restart: unless-stopped

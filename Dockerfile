@@ -1,10 +1,5 @@
 FROM python:3.12-slim
 
-# Runtime libraries needed by opencv-python
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
 
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \

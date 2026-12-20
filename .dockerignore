@@ -1,0 +1,8 @@
+# Only send what the image needs: data/ is mounted at runtime, .env is passed by compose
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!main.py
+!controllers/
+**/__pycache__

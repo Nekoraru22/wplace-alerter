@@ -8,6 +8,20 @@ This project implements a system to detect modifications to pixel art and instan
 4. Copy `.env.example` to `.env` and fill it in (the server refuses to start without login credentials).
 5. Run `uv run main.py` to start the art tracking process.
 
+## Running with Docker
+
+The container uses the same `.env` and the same `data/` folder as running it with Python, so you can switch between both at any time.
+
+```bash
+cp .env.example .env   # fill it in
+docker compose up -d --build
+```
+
+- `data/` is mounted from the host (projects, images, `arts.json`, color config and the built frontend). An empty `arts.json` is created on the first run.
+- `HOST` and `PORT` from `.env` decide where the port is published: `HOST=127.0.0.1` keeps it reachable only from your machine, `HOST=0.0.0.0` opens it to the network (and enables the strict checks below).
+- The container runs as UID/GID `1000` so the files in `data/` keep your owner. Set `PUID`/`PGID` in `.env` if your user has other ids (`id -u`, `id -g`).
+- Logs: `docker compose logs -f`. Update after a `git pull`: `docker compose up -d --build`.
+
 ## Running in production (Caddy in another LXC)
 
 The app listens on `HOST`:`PORT` with `waitress` and Caddy in front of it provides HTTPS. In `.env`:

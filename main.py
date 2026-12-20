@@ -25,6 +25,22 @@ ARTS_DATA = {}
 TIME_BETWEEN_PROJECT_CHECKS = 2
 __semaforo = threading.Semaphore(1)
 
+def ensure_arts_file():
+    """
+    Create an empty data/arts.json on the first run.
+    """
+    if os.path.exists('data/arts.json'):
+        return
+    os.makedirs('data', exist_ok=True)
+    with open('data/arts.json', 'w') as file:
+        json.dump({
+            "discord_webhook": "",
+            "cooldown_between_checks": 300,
+            "automated_checks": False,
+            "arts": {}
+        }, file, indent=4)
+    print("Created an empty data/arts.json")
+
 def load_arts_data():
     global ARTS_DATA
     __semaforo.acquire()
@@ -49,6 +65,7 @@ def save_arts_data():
     finally:
         __semaforo.release()
 
+ensure_arts_file()
 load_arts_data()
 WPLACE = WPlace(ARTS_DATA)
 
@@ -81,7 +98,11 @@ class OnlyFromProxies:
         return self.wsgi_app(environ, start_response)
 
 
+# HOST is where the app is reachable from (it decides the strict security checks).
+# LISTEN_HOST overrides only the bind address, e.g. 0.0.0.0 inside Docker while
+# docker compose publishes the port on HOST.
 HOST = os.getenv("HOST", "127.0.0.1")
+LISTEN_HOST = os.getenv("LISTEN_HOST", HOST)
 PORT = int(os.getenv("PORT", "5000"))
 EXPOSED = HOST not in ("127.0.0.1", "localhost", "::1")
 
@@ -563,11 +584,11 @@ def main(args: list):
     if len(args) == 1:
         from waitress import serve
 
-        print(f"Starting server on http://{HOST}:{PORT} ...")
+        print(f"Starting server on http://{LISTEN_HOST}:{PORT} ...")
         try:
             threading.Thread(target=automated_check_loop, daemon=True).start()
             # X-Forwarded-* are handled by ProxyFix (and OnlyFromProxies), waitress must not strip them
-            serve(app, host=HOST, port=PORT, threads=8, ident=None,
+            serve(app, host=LISTEN_HOST, port=PORT, threads=8, ident=None,
                   clear_untrusted_proxy_headers=TRUSTED_PROXIES == 0)
         except KeyboardInterrupt:
             print("Detected Ctrl + C")

@@ -1,0 +1,32 @@
+# Uses the same .env and data/ folder as running `uv run main.py` directly.
+# The .env values also drive this file: HOST and PORT decide where the port is published.
+services:
+  wplace-alerter:
+    build: .
+    image: wplace-alerter
+    container_name: wplace-alerter
+    restart: unless-stopped
+    init: true
+    # Run as your host user so files in data/ keep the same owner as with python directly
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: .env
+    environment:
+      LISTEN_HOST: 0.0.0.0
+      PORT: 5000
+    ports:
+      - "${HOST:-127.0.0.1}:${PORT:-5000}:5000"
+    volumes:
+      - ./data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # Any HTTP answer (even 403 from TRUSTED_PROXY_IPS) means the server is up
+      test: ["CMD", "python", "-c", "import urllib.request as u, urllib.error as e\ntry: u.urlopen('http://127.0.0.1:5000/', timeout=3)\nexcept e.HTTPError: pass"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

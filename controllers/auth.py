@@ -29,7 +29,7 @@ MAX_FAILED_ATTEMPTS = 5
 FAILED_ATTEMPTS_WINDOW = 15 * 60  # seconds
 
 # Minimum plain text password length when the app is reachable from the network
-MIN_EXPOSED_PASSWORD_LENGTH = 12
+MIN_EXPOSED_PASSWORD_LENGTH = 8
 
 _HASH_PREFIXES = ("scrypt:", "pbkdf2:")
 

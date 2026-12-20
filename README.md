@@ -33,7 +33,7 @@ TRUSTED_PROXY_IPS=<IP of the Caddy LXC>
 SESSION_COOKIE_SECURE=true
 ```
 
-With `HOST=0.0.0.0` the app refuses to start with a weak setup: `SECRET_KEY` shorter than 32 characters, a plain text `APP_PASSWORD` shorter than 12 characters or `SESSION_COOKIE_SECURE=false`. Connections from any IP other than `TRUSTED_PROXY_IPS` get a 403.
+With `HOST=0.0.0.0` the app refuses to start with a weak setup: `SECRET_KEY` shorter than 32 characters, a plain text `APP_PASSWORD` shorter than 8 characters or `SESSION_COOKIE_SECURE=false`. Connections from any IP other than `TRUSTED_PROXY_IPS` get a 403.
 
 Caddyfile on the Caddy LXC:
 

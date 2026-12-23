@@ -17,6 +17,8 @@ services:
     environment:
       LISTEN_HOST: 0.0.0.0
       PORT: 5000
+      # Containers default to UTC; this makes the console timestamps use local time
+      TZ: ${TZ:-Europe/Madrid}
     ports:
       - "${HOST:-127.0.0.1}:${PORT:-5000}:5000"
     volumes:
